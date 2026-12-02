@@ -26,16 +26,28 @@ return {
       end, 0)
     end
 
-    -- Enable Treesitter highlighting and indentation natively
+    ---@param buf integer
+    ---@param language string
+    local function try_attach(buf, language)
+      -- The buffer may be gone by the time we get here (e.g. after an async install)
+      if not vim.api.nvim_buf_is_valid(buf) then return end
+      -- Make sure a parser exists and is loaded
+      if not vim.treesitter.language.add(language) then return end
+
+      -- Highlighting
+      if not pcall(vim.treesitter.start, buf, language) then return end
+
+      -- Indentation: only when the language ships an indent query
+      -- (disabled for ruby per original config)
+      if language ~= 'ruby' and vim.treesitter.query.get(language, 'indents') ~= nil then
+        vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+      end
+    end
+
     vim.api.nvim_create_autocmd('FileType', {
       callback = function(args)
-        -- Start Treesitter highlighting for the buffer
-        pcall(vim.treesitter.start, args.buf)
-        
-        -- Enable Treesitter indentation (disabled for ruby per your original config)
-        if vim.bo[args.buf].filetype ~= 'ruby' then
-          vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
-        end
+        local language = vim.treesitter.language.get_lang(args.match)
+        if language then try_attach(args.buf, language) end
       end,
     })
   end,
